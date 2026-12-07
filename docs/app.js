@@ -180,14 +180,14 @@ function renderTable() {
   }
 
   tbody.innerHTML = data.map(e => {
-    const pct = e.pass_through_pct != null ? Number(e.pass_through_pct) : null;
+    const pct = e.pass_through_pct != null ? Number(e.pass_through_pct) : '';
     return `<tr>
     <td style="white-space:nowrap;color:#8b949e">${fmtDate(e.date)}</td>
     <td>${esc(e.client)}</td>
     <td>${esc(e.project)}</td>
     <td class="amount-actual" style="white-space:nowrap">${fmt(+e.amount)}</td>
-    <td style="white-space:nowrap">${pct != null ? pct + '%' : '—'}</td>
-    <td class="amount-actual" style="white-space:nowrap;color:#58a6ff">${fmt(billedAmount(e))}</td>
+    <td style="white-space:nowrap"><input type="number" class="pct-inline-input" data-id="${e.id}" value="${pct}" min="0" step="0.1" placeholder="0">%</td>
+    <td class="amount-actual billed-cell" data-id="${e.id}" style="white-space:nowrap;color:#58a6ff">${fmt(billedAmount(e))}</td>
     <td class="note-text">${esc(e.description || '')}</td>
     <td style="white-space:nowrap"><button class="btn-edit" data-id="${e.id}" title="Edit">✏</button> <button class="btn-del" data-id="${e.id}">✕</button></td>
   </tr>`;
@@ -200,6 +200,25 @@ function renderTable() {
     b.addEventListener('click', () => {
       const entry = rows.find(r => String(r.id) === b.dataset.id);
       if (entry) openEditModal(entry);
+    })
+  );
+  // Inline markup-% edit right in the table — no need to open the edit
+  // modal just to set this one field (Emmett, 2026-12-07: "a pass through %
+  // column at the end that you can add to without having to click edit").
+  tbody.querySelectorAll('.pct-inline-input').forEach(inp =>
+    inp.addEventListener('change', async () => {
+      const id  = inp.dataset.id;
+      const raw = inp.value;
+      const pct = raw === '' ? null : parseFloat(raw);
+      inp.disabled = true;
+      const ok = await update(id, { pass_through_pct: pct });
+      inp.disabled = false;
+      if (!ok) { alert('Error saving — please try again.'); return; }
+      const entry = rows.find(r => String(r.id) === id);
+      if (entry) entry.pass_through_pct = pct;
+      const billedCell = tbody.querySelector(`.billed-cell[data-id="${id}"]`);
+      if (billedCell && entry) billedCell.textContent = fmt(billedAmount(entry));
+      renderSummary();
     })
   );
 }
