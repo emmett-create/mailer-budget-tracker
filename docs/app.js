@@ -10,7 +10,12 @@
 // spend and rolls it up by client.
 
 // Source: Loulou's Slack message, 2026-10-01 ("CLIENT - MAILER PROJECT:").
-// Add a new client or project here — nothing else needs to change.
+// This is now just a STARTER list of suggestions for the Client/Project
+// autocomplete (Loulou, 2026-12-07: "can i be able to edit the client name
+// or something?") — the form fields are free-text, so a brand-new client or
+// project can be typed directly without editing this file. Anything typed
+// gets folded into the suggestions (see allClients()/projectsFor() below)
+// and into the "By Client" breakdown once it has at least one entry.
 const CLIENT_PROJECTS = {
   "MadeGood":       ["Evergreen", "BTS", "Pumpkin Spice"],
   "Stardust":       ["Tarot Mailer"],
@@ -81,14 +86,17 @@ function render() {
 }
 
 function renderSummary() {
-  const total = sum(rows);
+  const total  = sum(rows);
+  const billed = rows.reduce((s, r) => s + billedAmount(r), 0);
   setText('total-spent', fmt(total));
+  setText('total-billed', fmt(billed));
   setText('total-count', `${rows.length} entr${rows.length === 1 ? 'y' : 'ies'}`);
 
   // Every client from CLIENT_PROJECTS always shows, even at $0, so Loulou
-  // can see who hasn't logged anything yet, not just who has. Sorted by
-  // spend descending so the biggest line items are immediately visible.
-  const byClient = Object.keys(CLIENT_PROJECTS)
+  // can see who hasn't logged anything yet, not just who has — plus any
+  // client typed in that isn't in that starter list yet. Sorted by spend
+  // descending so the biggest line items are immediately visible.
+  const byClient = allClients()
     .map(client => ({ client, amt: sum(rows.filter(r => r.client === client)) }))
     .sort((a, b) => b.amt - a.amt);
 
@@ -100,7 +108,7 @@ function renderSummary() {
     // (Emmett, 2026-10-01: "show the dropdown of categories within the
     // client and the spend there" when clicked from this list).
     const projectRows = isOpen
-      ? CLIENT_PROJECTS[client].map(project => {
+      ? projectsFor(client).map(project => {
           const pAmt = sum(rows.filter(r => r.client === client && r.project === project));
           return `<div class="project-row">
             <span class="project-name">${esc(project)}</span>
@@ -167,18 +175,23 @@ function renderTable() {
   const tbody = document.getElementById('entries-tbody');
 
   if (!data.length) {
-    tbody.innerHTML = `<tr><td colspan="6" class="empty-cell">No entries match your filters.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="empty-cell">No entries match your filters.</td></tr>`;
     return;
   }
 
-  tbody.innerHTML = data.map(e => `<tr>
+  tbody.innerHTML = data.map(e => {
+    const pct = e.pass_through_pct != null ? Number(e.pass_through_pct) : null;
+    return `<tr>
     <td style="white-space:nowrap;color:#8b949e">${fmtDate(e.date)}</td>
     <td>${esc(e.client)}</td>
     <td>${esc(e.project)}</td>
     <td class="amount-actual" style="white-space:nowrap">${fmt(+e.amount)}</td>
+    <td style="white-space:nowrap">${pct != null ? pct + '%' : '—'}</td>
+    <td class="amount-actual" style="white-space:nowrap;color:#58a6ff">${fmt(billedAmount(e))}</td>
     <td class="note-text">${esc(e.description || '')}</td>
     <td style="white-space:nowrap"><button class="btn-edit" data-id="${e.id}" title="Edit">✏</button> <button class="btn-del" data-id="${e.id}">✕</button></td>
-  </tr>`).join('');
+  </tr>`;
+  }).join('');
 
   tbody.querySelectorAll('.btn-del').forEach(b =>
     b.addEventListener('click', () => openDelete(b.dataset.id))
@@ -191,23 +204,38 @@ function renderTable() {
   );
 }
 
-// ── Client → Project cascading select ────────────────────────────────────────
-function populateClientSelect(selected) {
-  const sel = document.getElementById('f-client');
-  sel.innerHTML = '<option value="">— select —</option>' +
-    Object.keys(CLIENT_PROJECTS).map(c => `<option${c === selected ? ' selected' : ''}>${esc(c)}</option>`).join('');
+// ── Client / Project free-text + autocomplete ────────────────────────────────
+// Both fields are plain text inputs with a <datalist> of suggestions, not
+// locked dropdowns — Loulou (2026-12-07 Slack): "can i be able to edit the
+// client name or something?" A brand-new client or project can just be
+// typed; it shows up as a suggestion (and in "By Client") from then on.
+function allClients() {
+  const set = new Set(Object.keys(CLIENT_PROJECTS));
+  rows.forEach(r => { if (r.client) set.add(r.client); });
+  return [...set].sort();
 }
 
-function populateProjectSelect(client) {
-  const sel = document.getElementById('f-project');
-  const projects = CLIENT_PROJECTS[client] || [];
-  sel.innerHTML = projects.map(p => `<option>${esc(p)}</option>`).join('');
-  sel.disabled = projects.length === 0;
-  // Only one project for this client — select it automatically so there's
-  // nothing redundant to click (Loulou: "choose one of the categories
-  // within the client (if there are multiple)" — implies no real choice
-  // when there's only one).
-  if (projects.length === 1) sel.value = projects[0];
+function projectsFor(client) {
+  const set = new Set(CLIENT_PROJECTS[client] || []);
+  rows.forEach(r => { if (r.client === client && r.project) set.add(r.project); });
+  return [...set].sort();
+}
+
+function populateClientDatalist() {
+  document.getElementById('client-list').innerHTML =
+    allClients().map(c => `<option value="${esc(c)}">`).join('');
+}
+
+function populateProjectDatalist(client) {
+  document.getElementById('project-list').innerHTML =
+    projectsFor(client).map(p => `<option value="${esc(p)}">`).join('');
+}
+
+// Billed-to-client = cost + the pass-through markup % (Loulou, 2026-12-07:
+// "i need a place to mark the pass through percentage cost we charge").
+function billedAmount(e) {
+  const pct = e.pass_through_pct != null ? Number(e.pass_through_pct) : 0;
+  return Number(e.amount) * (1 + pct / 100);
 }
 
 // ── Modal helpers ─────────────────────────────────────────────────────────────
@@ -216,9 +244,8 @@ function openModal() {
   document.getElementById('modal-title').textContent = 'Add Entry';
   document.getElementById('btn-submit').textContent  = 'Add Entry';
   document.getElementById('entry-form').reset();
-  populateClientSelect(null);
-  document.getElementById('f-project').innerHTML = '<option value="">— select client first —</option>';
-  document.getElementById('f-project').disabled = true;
+  populateClientDatalist();
+  populateProjectDatalist('');
   document.getElementById('f-date').value = todayStr();
   document.getElementById('modal-overlay').classList.remove('hidden');
 }
@@ -228,12 +255,14 @@ function openEditModal(entry) {
   document.getElementById('modal-title').textContent = 'Edit Entry';
   document.getElementById('btn-submit').textContent  = 'Save Changes';
   document.getElementById('entry-form').reset();
-  populateClientSelect(entry.client);
-  populateProjectSelect(entry.client);
-  document.getElementById('f-project').value     = entry.project;
-  document.getElementById('f-date').value        = entry.date;
-  document.getElementById('f-amount').value      = entry.amount;
-  document.getElementById('f-description').value = entry.description || '';
+  populateClientDatalist();
+  populateProjectDatalist(entry.client);
+  document.getElementById('f-client').value       = entry.client;
+  document.getElementById('f-project').value      = entry.project;
+  document.getElementById('f-date').value         = entry.date;
+  document.getElementById('f-amount').value       = entry.amount;
+  document.getElementById('f-pass-through').value = entry.pass_through_pct != null ? entry.pass_through_pct : '';
+  document.getElementById('f-description').value  = entry.description || '';
   document.getElementById('modal-overlay').classList.remove('hidden');
 }
 
@@ -259,31 +288,26 @@ function bindAll() {
     if (e.target.id === 'modal-overlay') closeModal();
   });
 
-  document.getElementById('f-client').addEventListener('change', e => {
-    const client = e.target.value;
-    const projSel = document.getElementById('f-project');
-    if (!client) {
-      projSel.innerHTML = '<option value="">— select client first —</option>';
-      projSel.disabled = true;
-      return;
-    }
-    populateProjectSelect(client);
+  document.getElementById('f-client').addEventListener('input', e => {
+    populateProjectDatalist(e.target.value.trim());
   });
 
   document.getElementById('entry-form').addEventListener('submit', async e => {
     e.preventDefault();
     const btn    = document.getElementById('btn-submit');
     const isEdit = !!editId;
-    const client  = document.getElementById('f-client').value;
-    const project = document.getElementById('f-project').value;
-    if (!client || !project) { alert('Pick a client and project first.'); return; }
+    const client  = document.getElementById('f-client').value.trim();
+    const project = document.getElementById('f-project').value.trim();
+    if (!client || !project) { alert('Enter a client and project first.'); return; }
 
+    const passThroughRaw = document.getElementById('f-pass-through').value;
     btn.disabled = true; btn.textContent = 'Saving…';
     const payload = {
       date:        document.getElementById('f-date').value,
       client,
       project,
       amount:      parseFloat(document.getElementById('f-amount').value),
+      pass_through_pct: passThroughRaw === '' ? null : parseFloat(passThroughRaw),
       description: document.getElementById('f-description').value.trim() || null,
     };
     const ok = isEdit ? await update(editId, payload) : await insert(payload);
@@ -332,7 +356,7 @@ function bindAll() {
 
 // ── Utilities ─────────────────────────────────────────────────────────────────
 function sum(arr) { return arr.reduce((s, r) => s + Number(r.amount), 0); }
-function fmt(n)   { return '$' + Math.round(n).toLocaleString('en-US'); }
+function fmt(n)   { return '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 }); }
 function todayStr() { return new Date().toISOString().split('T')[0]; }
 function fmtDate(s) {
   if (!s) return '';

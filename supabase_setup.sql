@@ -36,3 +36,10 @@ CREATE POLICY "Public delete" ON mailer_budget_entries FOR DELETE USING (true);
 --   grant select on public.mailer_budget_entries to anon;
 --   grant select, insert, update, delete on public.mailer_budget_entries to authenticated;
 --   grant select, insert, update, delete on public.mailer_budget_entries to service_role;
+
+-- Added 2026-12-07 — Loulou Viemeister (Slack): "i need a place to mark the
+-- pass through percentage cost we charge". % markup charged to the client on
+-- top of the logged cost; nullable since most entries won't have one.
+-- RUN THIS IN THE SUPABASE SQL EDITOR (the anon/publishable key the app uses
+-- can't run schema changes — only this one ALTER statement is needed):
+ALTER TABLE mailer_budget_entries ADD COLUMN IF NOT EXISTS pass_through_pct numeric(5, 2);

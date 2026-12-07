@@ -30,6 +30,7 @@
         </div>
         <span class="budget-rem" id="total-count">0 entries</span>
       </div>
+      <div style="color:#8b949e;font-size:13px">Billed to clients (incl. pass-through markup): <strong id="total-billed" style="color:#58a6ff">$0</strong></div>
     </div>
 
     <!-- Per-client breakdown -->
@@ -56,12 +57,14 @@
             <th class="sh" data-col="client">Client</th>
             <th class="sh" data-col="project">Project</th>
             <th class="sh" data-col="amount">Amount</th>
+            <th>Markup %</th>
+            <th>Billed to Client</th>
             <th>Description</th>
             <th></th>
           </tr>
         </thead>
         <tbody id="entries-tbody">
-          <tr><td colspan="6" class="empty-cell">Loading…</td></tr>
+          <tr><td colspan="8" class="empty-cell">Loading…</td></tr>
         </tbody>
       </table>
     </div>
@@ -78,13 +81,13 @@
       <form id="entry-form">
         <div class="fld">
           <label>Client</label>
-          <select id="f-client" required></select>
+          <input type="text" id="f-client" list="client-list" required placeholder="e.g. MadeGood">
+          <datalist id="client-list"></datalist>
         </div>
         <div class="fld">
           <label>Project</label>
-          <select id="f-project" required disabled>
-            <option value="">— select client first —</option>
-          </select>
+          <input type="text" id="f-project" list="project-list" required placeholder="e.g. Evergreen">
+          <datalist id="project-list"></datalist>
         </div>
         <div class="fld">
           <label>Date</label>
@@ -93,6 +96,10 @@
         <div class="fld">
           <label>Amount ($)</label>
           <input type="number" id="f-amount" min="0" step="0.01" required placeholder="0.00">
+        </div>
+        <div class="fld">
+          <label>Pass-Through Markup % <span style="font-weight:400;text-transform:none;font-size:10px">(optional — % charged to client on top of cost)</span></label>
+          <input type="number" id="f-pass-through" min="0" step="0.1" placeholder="e.g. 15">
         </div>
         <div class="fld">
           <label>Description <span style="font-weight:400;text-transform:none;font-size:10px">(optional)</span></label>
