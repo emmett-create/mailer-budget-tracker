@@ -202,7 +202,7 @@ function renderTable() {
       if (entry) openEditModal(entry);
     })
   );
-  // Inline markup-% edit right in the table — no need to open the edit
+  // Inline pass-through-% edit right in the table — no need to open the edit
   // modal just to set this one field (Emmett, 2026-12-07: "a pass through %
   // column at the end that you can add to without having to click edit").
   tbody.querySelectorAll('.pct-inline-input').forEach(inp =>
@@ -250,7 +250,7 @@ function populateProjectDatalist(client) {
     projectsFor(client).map(p => `<option value="${esc(p)}">`).join('');
 }
 
-// Billed-to-client = cost + the pass-through markup % (Loulou, 2026-12-07:
+// Billed-to-client = cost + the pass-through % (Loulou, 2026-12-07:
 // "i need a place to mark the pass through percentage cost we charge").
 function billedAmount(e) {
   const pct = e.pass_through_pct != null ? Number(e.pass_through_pct) : 0;
