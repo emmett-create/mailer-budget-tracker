@@ -43,3 +43,20 @@ CREATE POLICY "Public delete" ON mailer_budget_entries FOR DELETE USING (true);
 -- RUN THIS IN THE SUPABASE SQL EDITOR (the anon/publishable key the app uses
 -- can't run schema changes — only this one ALTER statement is needed):
 ALTER TABLE mailer_budget_entries ADD COLUMN IF NOT EXISTS pass_through_pct numeric(5, 2);
+
+-- Added 2026-12-07 — Emmett: a fixed pass-through % per client, set once in
+-- the "Client Pass-Through %" tab, that auto-applies to any entry which
+-- doesn't have its own per-entry override (mailer_budget_entries.pass_through_pct
+-- stays null for those). RUN THIS IN THE SUPABASE SQL EDITOR too:
+CREATE TABLE IF NOT EXISTS mailer_client_settings (
+  client            text PRIMARY KEY,
+  pass_through_pct  numeric(5, 2),
+  updated_at        timestamptz DEFAULT now()
+);
+
+ALTER TABLE mailer_client_settings ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Public read"   ON mailer_client_settings FOR SELECT USING (true);
+CREATE POLICY "Public insert" ON mailer_client_settings FOR INSERT WITH CHECK (true);
+CREATE POLICY "Public update" ON mailer_client_settings FOR UPDATE USING (true);
+CREATE POLICY "Public delete" ON mailer_client_settings FOR DELETE USING (true);

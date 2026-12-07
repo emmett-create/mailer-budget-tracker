@@ -30,6 +30,7 @@ const API = `${SUPABASE_URL}/rest/v1/mailer_budget_entries`;
 const SB  = { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json' };
 
 let rows         = [];
+let clientSettings = {}; // client -> fixed default pass_through_pct (or null)
 let clientFilter = null;
 let search       = '';
 let sortCol      = 'date';
@@ -45,9 +46,30 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // ── Data ─────────────────────────────────────────────────────────────────────
 async function load() {
-  const r = await fetch(`${API}?order=date.desc,created_at.desc`, { headers: SB });
-  rows = r.ok ? await r.json() : [];
+  const [entriesRes] = await Promise.all([
+    fetch(`${API}?order=date.desc,created_at.desc`, { headers: SB }),
+    loadClientSettings(),
+  ]);
+  rows = entriesRes.ok ? await entriesRes.json() : [];
   render();
+}
+
+async function loadClientSettings() {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/mailer_client_settings?select=client,pass_through_pct`, { headers: SB });
+  const data = r.ok ? await r.json() : [];
+  clientSettings = {};
+  data.forEach(c => { clientSettings[c.client] = c.pass_through_pct; });
+}
+
+async function upsertClientSetting(client, pct) {
+  try {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/mailer_client_settings?on_conflict=client`, {
+      method: 'POST',
+      headers: { ...SB, 'Prefer': 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify({ client, pass_through_pct: pct }),
+    });
+    return r.ok;
+  } catch { return false; }
 }
 
 async function insert(entry) {
@@ -180,14 +202,16 @@ function renderTable() {
   }
 
   tbody.innerHTML = data.map(e => {
-    const pct = e.pass_through_pct != null ? Number(e.pass_through_pct) : '';
+    const explicit  = e.pass_through_pct != null ? Number(e.pass_through_pct) : null;
+    const pct       = effectivePct(e);
+    const isDefault = explicit == null && pct != null;
     return `<tr>
     <td style="white-space:nowrap;color:#8b949e">${fmtDate(e.date)}</td>
     <td>${esc(e.client)}</td>
     <td>${esc(e.project)}</td>
     <td class="amount-actual" style="white-space:nowrap">${fmt(+e.amount)}</td>
-    <td style="white-space:nowrap"><input type="number" class="pct-inline-input" data-id="${e.id}" value="${pct}" min="0" step="0.1" placeholder="0">%</td>
-    <td class="amount-actual billed-cell" data-id="${e.id}" style="white-space:nowrap;color:#58a6ff">${fmt(billedAmount(e))}</td>
+    <td style="white-space:nowrap"><input type="number" class="pct-inline-input${isDefault ? ' pct-is-default' : ''}" data-id="${e.id}" value="${pct != null ? pct : ''}" min="0" step="0.1" placeholder="0" title="${isDefault ? `Using ${esc(e.client)}'s default (${pct}%) — edit to override just this entry` : ''}">%</td>
+    <td class="amount-actual" style="white-space:nowrap;color:#58a6ff">${fmt(billedAmount(e))}</td>
     <td class="note-text">${esc(e.description || '')}</td>
     <td style="white-space:nowrap"><button class="btn-edit" data-id="${e.id}" title="Edit">✏</button> <button class="btn-del" data-id="${e.id}">✕</button></td>
   </tr>`;
@@ -205,6 +229,8 @@ function renderTable() {
   // Inline pass-through-% edit right in the table — no need to open the edit
   // modal just to set this one field (Emmett, 2026-12-07: "a pass through %
   // column at the end that you can add to without having to click edit").
+  // Whatever's typed here becomes a per-entry override, taking priority over
+  // the client's fixed default from the Client Pass-Through % tab.
   tbody.querySelectorAll('.pct-inline-input').forEach(inp =>
     inp.addEventListener('change', async () => {
       const id  = inp.dataset.id;
@@ -216,11 +242,52 @@ function renderTable() {
       if (!ok) { alert('Error saving — please try again.'); return; }
       const entry = rows.find(r => String(r.id) === id);
       if (entry) entry.pass_through_pct = pct;
-      const billedCell = tbody.querySelector(`.billed-cell[data-id="${id}"]`);
-      if (billedCell && entry) billedCell.textContent = fmt(billedAmount(entry));
+      renderTable();
       renderSummary();
     })
   );
+}
+
+// ── Client Pass-Through % tab ────────────────────────────────────────────────
+function renderClientSettings() {
+  const clients = [...new Set([...allClients(), ...Object.keys(clientSettings)])].sort();
+  const tbody = document.getElementById('client-settings-tbody');
+
+  if (!clients.length) {
+    tbody.innerHTML = `<tr><td colspan="2" class="empty-cell">No clients yet.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = clients.map(c => {
+    const pct = defaultPctFor(c);
+    return `<tr>
+      <td>${esc(c)}</td>
+      <td style="white-space:nowrap"><input type="number" class="pct-inline-input client-setting-input" data-client="${esc(c)}" value="${pct != null ? pct : ''}" min="0" step="0.1" placeholder="0">%</td>
+    </tr>`;
+  }).join('');
+
+  tbody.querySelectorAll('.client-setting-input').forEach(inp =>
+    inp.addEventListener('change', async () => {
+      const client = inp.dataset.client;
+      const raw    = inp.value;
+      const pct    = raw === '' ? null : parseFloat(raw);
+      inp.disabled = true;
+      const ok = await upsertClientSetting(client, pct);
+      inp.disabled = false;
+      if (!ok) { alert('Error saving — please try again.'); return; }
+      clientSettings[client] = pct;
+      renderTable();
+      renderSummary();
+    })
+  );
+}
+
+function switchView(view) {
+  document.getElementById('tab-entries').classList.toggle('active', view === 'entries');
+  document.getElementById('tab-settings').classList.toggle('active', view === 'settings');
+  document.getElementById('view-entries').classList.toggle('hidden', view !== 'entries');
+  document.getElementById('view-settings').classList.toggle('hidden', view !== 'settings');
+  if (view === 'settings') renderClientSettings();
 }
 
 // ── Client / Project free-text + autocomplete ────────────────────────────────
@@ -252,9 +319,23 @@ function populateProjectDatalist(client) {
 
 // Billed-to-client = cost + the pass-through % (Loulou, 2026-12-07:
 // "i need a place to mark the pass through percentage cost we charge").
+// An entry's own pass_through_pct (set inline in the Entries table) always
+// wins; otherwise it falls back to the client's fixed default from the
+// Client Pass-Through % tab (Emmett, 2026-12-07) — so a client's default can
+// change later and every entry that isn't individually overridden picks it
+// up automatically.
+function defaultPctFor(client) {
+  const v = clientSettings[client];
+  return v != null ? Number(v) : null;
+}
+
+function effectivePct(e) {
+  const explicit = e.pass_through_pct != null ? Number(e.pass_through_pct) : null;
+  return explicit != null ? explicit : defaultPctFor(e.client);
+}
+
 function billedAmount(e) {
-  const pct = e.pass_through_pct != null ? Number(e.pass_through_pct) : 0;
-  return Number(e.amount) * (1 + pct / 100);
+  return Number(e.amount) * (1 + (effectivePct(e) || 0) / 100);
 }
 
 // ── Modal helpers ─────────────────────────────────────────────────────────────
@@ -300,6 +381,27 @@ function closeDelete() {
 
 // ── Bind events ───────────────────────────────────────────────────────────────
 function bindAll() {
+  document.getElementById('tab-entries').addEventListener('click', () => switchView('entries'));
+  document.getElementById('tab-settings').addEventListener('click', () => switchView('settings'));
+
+  document.getElementById('btn-add-client-setting').addEventListener('click', async () => {
+    const nameInp = document.getElementById('new-client-name');
+    const pctInp  = document.getElementById('new-client-pct');
+    const client  = nameInp.value.trim();
+    if (!client) { alert('Enter a client name.'); return; }
+    const raw = pctInp.value;
+    const pct = raw === '' ? null : parseFloat(raw);
+    const ok = await upsertClientSetting(client, pct);
+    if (!ok) { alert('Error saving — please try again.'); return; }
+    clientSettings[client] = pct;
+    nameInp.value = '';
+    pctInp.value  = '';
+    populateClientDatalist();
+    renderClientSettings();
+    renderTable();
+    renderSummary();
+  });
+
   document.getElementById('btn-add-entry').addEventListener('click', openModal);
   document.getElementById('modal-close').addEventListener('click', closeModal);
   document.getElementById('btn-cancel').addEventListener('click', closeModal);
