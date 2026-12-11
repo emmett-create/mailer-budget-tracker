@@ -466,10 +466,7 @@ function renderTimeline() {
   wrap.innerHTML = `
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
       <div style="width:160px"></div>
-      <div style="flex:1;position:relative;font-size:11px;color:#8b949e">
-        <span>${axisLabel}</span>
-        <span style="position:absolute;top:0;left:${todayLeft}%;transform:translateX(-50%);color:#d29922;font-weight:600">Today</span>
-      </div>
+      <div style="flex:1;font-size:11px;color:#8b949e">${axisLabel}</div>
       <div style="width:90px"></div>
     </div>
     ${Object.entries(byProject).map(([key, tasks]) => `
@@ -505,6 +502,13 @@ function renderTimeline() {
         }).join('')}
       </div>
     `).join('')}
+    <div style="display:flex;align-items:center;gap:10px;margin-top:-4px">
+      <div style="width:160px"></div>
+      <div style="flex:1;position:relative;height:14px">
+        <div style="position:absolute;top:0;left:${todayLeft}%;transform:translateX(-50%);font-size:10px;font-weight:600;color:#d29922;white-space:nowrap">Today</div>
+      </div>
+      <div style="width:90px"></div>
+    </div>
     ${undated.length ? `<div style="font-size:12px;color:#8b949e;margin-top:8px">${undated.length} task${undated.length === 1 ? '' : 's'} without dates not shown here.</div>` : ''}
   `;
 }
