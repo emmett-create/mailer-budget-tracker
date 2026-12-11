@@ -446,11 +446,14 @@ function renderTimeline() {
     return;
   }
 
+  const todayMs = new Date(new Date().toISOString().split('T')[0]).getTime();
+
   const starts = dated.map(t => new Date(t.start_date || t.due_date).getTime());
   const ends   = dated.map(t => new Date(t.due_date || t.start_date).getTime());
-  const min = Math.min(...starts);
-  const max = Math.max(...ends);
+  const min = Math.min(...starts, todayMs);
+  const max = Math.max(...ends, todayMs);
   const span = Math.max(max - min, 86400000); // avoid divide-by-zero on single-day spans
+  const todayLeft = ((todayMs - min) / span) * 100;
 
   const byProject = {};
   dated.forEach(t => {
@@ -461,7 +464,14 @@ function renderTimeline() {
   const axisLabel = `${fmtDate(new Date(min).toISOString().split('T')[0])} → ${fmtDate(new Date(max).toISOString().split('T')[0])}`;
 
   wrap.innerHTML = `
-    <div style="font-size:11px;color:#8b949e;margin-bottom:10px">${axisLabel}</div>
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+      <div style="width:160px"></div>
+      <div style="flex:1;position:relative;font-size:11px;color:#8b949e">
+        <span>${axisLabel}</span>
+        <span style="position:absolute;top:0;left:${todayLeft}%;transform:translateX(-50%);color:#d29922;font-weight:600">Today</span>
+      </div>
+      <div style="width:90px"></div>
+    </div>
     ${Object.entries(byProject).map(([key, tasks]) => `
       <div style="margin-bottom:16px">
         <div style="font-size:12px;font-weight:600;color:#c9d1d9;margin-bottom:6px">${esc(key)}</div>
@@ -470,16 +480,27 @@ function renderTimeline() {
           const e = new Date(t.due_date || t.start_date).getTime();
           const left  = ((s - min) / span) * 100;
           const width = Math.max(((e - s) / span) * 100, 1.2);
-          const color = STATUS_COLOR[t.status] || '#8b949e';
-          const tip   = `${t.task}: ${t.start_date ? fmtDate(t.start_date) : '?'} → ${t.due_date ? fmtDate(t.due_date) : '?'} (${t.status})`;
+          const dueMs = t.due_date ? new Date(t.due_date).getTime() : null;
+          const isOverdue = dueMs !== null && dueMs < todayMs && t.status !== 'Done';
+          const color = isOverdue ? '#f85149' : (STATUS_COLOR[t.status] || '#8b949e');
+
+          let daysText = '';
+          if (t.status !== 'Done' && dueMs !== null) {
+            const diffDays = Math.round((dueMs - todayMs) / 86400000);
+            daysText = diffDays > 0 ? `${diffDays}d left` : diffDays === 0 ? 'Due today' : `${Math.abs(diffDays)}d overdue`;
+          }
+
+          const tip = `${t.task}: ${t.start_date ? fmtDate(t.start_date) : '?'} → ${t.due_date ? fmtDate(t.due_date) : '?'} (${isOverdue ? 'Overdue' : t.status})`;
           return `
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:5px">
             <div style="width:160px;font-size:12px;color:#f0f0f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(t.task)}">${esc(t.task)}</div>
             <div class="tl-track">
+              <div class="tl-today" style="left:${todayLeft}%"></div>
               <div class="tl-bar" style="left:calc(${left}% + 2px);width:calc(${width}% - 4px);background:${color}">
                 <div class="tl-tip">${esc(tip)}</div>
               </div>
             </div>
+            <div style="width:90px;font-size:11px;color:${isOverdue ? '#f85149' : '#8b949e'};font-weight:${isOverdue ? '600' : '400'};white-space:nowrap">${daysText}</div>
           </div>`;
         }).join('')}
       </div>

@@ -546,6 +546,12 @@ input::placeholder, textarea::placeholder { color: #555; }
 }
 .tl-bar:hover .tl-tip { opacity: 1; }
 
+.tl-today {
+  position: absolute; top: -3px; bottom: -3px; width: 2px;
+  background: #d29922; z-index: 3; pointer-events: none;
+  transform: translateX(-50%);
+}
+
 .task-done-checkbox {
   width: 16px; height: 16px;
   accent-color: #3fb950; cursor: pointer;
