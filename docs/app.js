@@ -26,17 +26,25 @@ const CLIENT_PROJECTS = {
   "Magic Molecule": ["Evergreen Shipper"],
 };
 
-const API = `${SUPABASE_URL}/rest/v1/mailer_budget_entries`;
+const API       = `${SUPABASE_URL}/rest/v1/mailer_budget_entries`;
+const TASKS_API = `${SUPABASE_URL}/rest/v1/mailer_tasks`;
 const SB  = { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}`, 'Content-Type': 'application/json' };
 
 let rows         = [];
 let clientSettings = {}; // client -> fixed default pass_through_pct (or null)
-let clientFilter = null;
+let clientFilter = null; // shared between Entries and Tasks tabs
 let search       = '';
 let sortCol      = 'date';
 let sortDir      = 'desc';
 let deleteId     = null;
 let editId       = null;
+
+// Tasks & Timeline
+let taskRows    = [];
+let taskSearch  = '';
+let deleteTaskId = null;
+let editTaskId   = null;
+const STATUS_COLOR = { 'To Do': '#8b949e', 'In Progress': '#58a6ff', 'Done': '#3fb950' };
 
 // ── Boot ─────────────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
@@ -46,12 +54,43 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // ── Data ─────────────────────────────────────────────────────────────────────
 async function load() {
-  const [entriesRes] = await Promise.all([
+  const [entriesRes, tasksRes] = await Promise.all([
     fetch(`${API}?order=date.desc,created_at.desc`, { headers: SB }),
+    fetch(`${TASKS_API}?order=due_date.asc,created_at.asc`, { headers: SB }),
     loadClientSettings(),
   ]);
-  rows = entriesRes.ok ? await entriesRes.json() : [];
+  rows     = entriesRes.ok ? await entriesRes.json() : [];
+  taskRows = tasksRes.ok   ? await tasksRes.json()   : [];
   render();
+}
+
+async function insertTask(task) {
+  try {
+    const r = await fetch(TASKS_API, {
+      method: 'POST',
+      headers: { ...SB, 'Prefer': 'return=minimal' },
+      body: JSON.stringify(task),
+    });
+    return r.ok;
+  } catch { return false; }
+}
+
+async function updateTask(id, data) {
+  try {
+    const r = await fetch(`${TASKS_API}?id=eq.${id}`, {
+      method: 'PATCH',
+      headers: { ...SB, 'Prefer': 'return=minimal' },
+      body: JSON.stringify(data),
+    });
+    return r.ok;
+  } catch { return false; }
+}
+
+async function removeTask(id) {
+  try {
+    const r = await fetch(`${TASKS_API}?id=eq.${id}`, { method: 'DELETE', headers: SB });
+    return r.ok;
+  } catch { return false; }
 }
 
 async function loadClientSettings() {
@@ -103,8 +142,11 @@ async function update(id, data) {
 
 // ── Render ────────────────────────────────────────────────────────────────────
 function render() {
+  populateClientDatalist();
   renderSummary();
   renderTable();
+  renderTasksTable();
+  renderTimeline();
 }
 
 function renderSummary() {
@@ -150,12 +192,24 @@ function renderSummary() {
     el.addEventListener('click', () => {
       const c = el.dataset.client;
       clientFilter = clientFilter === c ? null : c;
-      document.getElementById('filter-banner').classList.toggle('hidden', !clientFilter);
-      if (clientFilter) setText('filter-banner-label', clientFilter);
+      applyClientFilterBanners();
       renderSummary();
       renderTable();
+      renderTasksTable();
+      renderTimeline();
     })
   );
+}
+
+// Shared clientFilter drives the filter banner on both the Entries and the
+// Tasks & Timeline tabs, so clicking a client in "By Client" filters both.
+function applyClientFilterBanners() {
+  document.getElementById('filter-banner').classList.toggle('hidden', !clientFilter);
+  document.getElementById('filter-banner-tasks').classList.toggle('hidden', !clientFilter);
+  if (clientFilter) {
+    setText('filter-banner-label', clientFilter);
+    setText('filter-banner-tasks-label', clientFilter);
+  }
 }
 
 // ── Table view ────────────────────────────────────────────────────────────────
@@ -282,12 +336,181 @@ function renderClientSettings() {
   );
 }
 
+// ── Tasks & Timeline ──────────────────────────────────────────────────────────
+function filteredTasks() {
+  let data = [...taskRows];
+  if (clientFilter) data = data.filter(t => t.client === clientFilter);
+  if (taskSearch) {
+    const q = taskSearch.toLowerCase();
+    data = data.filter(t =>
+      (t.client  || '').toLowerCase().includes(q) ||
+      (t.project || '').toLowerCase().includes(q) ||
+      (t.task    || '').toLowerCase().includes(q)
+    );
+  }
+  return data;
+}
+
+function renderTasksTable() {
+  const data  = filteredTasks();
+  const tbody = document.getElementById('tasks-tbody');
+  if (!tbody) return;
+
+  if (!data.length) {
+    tbody.innerHTML = `<tr><td colspan="8" class="empty-cell">No tasks match your filters.</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = data.map(t => `<tr>
+    <td>${esc(t.client)}</td>
+    <td>${esc(t.project)}</td>
+    <td>${esc(t.task)}</td>
+    <td style="white-space:nowrap">
+      <select class="task-status-inline" data-id="${t.id}" style="background:#21262d;color:${STATUS_COLOR[t.status] || '#f0f0f0'};border:1px solid #30363d;border-radius:4px;padding:4px 6px;font-size:12px;font-weight:600">
+        ${['To Do', 'In Progress', 'Done'].map(s => `<option${s === t.status ? ' selected' : ''}>${s}</option>`).join('')}
+      </select>
+    </td>
+    <td style="white-space:nowrap;color:#8b949e">${t.start_date ? fmtDate(t.start_date) : '—'}</td>
+    <td style="white-space:nowrap;color:#8b949e">${t.due_date ? fmtDate(t.due_date) : '—'}</td>
+    <td class="note-text">${esc(t.notes || '')}</td>
+    <td style="white-space:nowrap"><button class="btn-edit" data-id="${t.id}" title="Edit">✏</button> <button class="btn-del" data-id="${t.id}">✕</button></td>
+  </tr>`).join('');
+
+  tbody.querySelectorAll('.task-status-inline').forEach(sel =>
+    sel.addEventListener('change', async () => {
+      const id = sel.dataset.id;
+      sel.disabled = true;
+      const ok = await updateTask(id, { status: sel.value });
+      sel.disabled = false;
+      if (!ok) { alert('Error saving — please try again.'); return; }
+      const t = taskRows.find(r => String(r.id) === id);
+      if (t) t.status = sel.value;
+      renderTasksTable();
+      renderTimeline();
+    })
+  );
+  tbody.querySelectorAll('.btn-del').forEach(b =>
+    b.addEventListener('click', () => openDeleteTask(b.dataset.id))
+  );
+  tbody.querySelectorAll('.btn-edit').forEach(b =>
+    b.addEventListener('click', () => {
+      const t = taskRows.find(r => String(r.id) === b.dataset.id);
+      if (t) openEditTaskModal(t);
+    })
+  );
+}
+
+// Simple CSS-bar timeline, not a full Gantt library: group tasks by
+// client/project, scale each task's start→due range against the earliest
+// start and latest due date across the current filter so everything lines
+// up on one shared axis. Tasks with no dates are listed separately since
+// they have nothing to plot.
+function renderTimeline() {
+  const wrap = document.getElementById('timeline-wrap');
+  if (!wrap) return;
+
+  const data   = filteredTasks();
+  const dated  = data.filter(t => t.start_date || t.due_date);
+  const undated = data.filter(t => !t.start_date && !t.due_date);
+
+  if (!dated.length) {
+    wrap.innerHTML = `<div class="empty-cell" style="padding:10px 0">No tasks with start/due dates yet${undated.length ? ` (${undated.length} task${undated.length === 1 ? '' : 's'} without dates — add one to plot a timeline)` : ''}.</div>`;
+    return;
+  }
+
+  const starts = dated.map(t => new Date(t.start_date || t.due_date).getTime());
+  const ends   = dated.map(t => new Date(t.due_date || t.start_date).getTime());
+  const min = Math.min(...starts);
+  const max = Math.max(...ends);
+  const span = Math.max(max - min, 86400000); // avoid divide-by-zero on single-day spans
+
+  const byProject = {};
+  dated.forEach(t => {
+    const key = `${t.client} — ${t.project}`;
+    (byProject[key] = byProject[key] || []).push(t);
+  });
+
+  const axisLabel = `${fmtDate(new Date(min).toISOString().split('T')[0])} → ${fmtDate(new Date(max).toISOString().split('T')[0])}`;
+
+  wrap.innerHTML = `
+    <div style="font-size:11px;color:#8b949e;margin-bottom:10px">${axisLabel}</div>
+    ${Object.entries(byProject).map(([key, tasks]) => `
+      <div style="margin-bottom:16px">
+        <div style="font-size:12px;font-weight:600;color:#c9d1d9;margin-bottom:6px">${esc(key)}</div>
+        ${tasks.map(t => {
+          const s = new Date(t.start_date || t.due_date).getTime();
+          const e = new Date(t.due_date || t.start_date).getTime();
+          const left  = ((s - min) / span) * 100;
+          const width = Math.max(((e - s) / span) * 100, 1.2);
+          const color = STATUS_COLOR[t.status] || '#8b949e';
+          return `
+          <div style="display:flex;align-items:center;gap:10px;margin-bottom:5px">
+            <div style="width:160px;font-size:12px;color:#f0f0f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(t.task)}">${esc(t.task)}</div>
+            <div style="flex:1;position:relative;height:16px;background:#21262d;border-radius:4px">
+              <div style="position:absolute;left:${left}%;width:${width}%;height:100%;background:${color};border-radius:4px" title="${esc(t.task)}: ${t.start_date ? fmtDate(t.start_date) : '?'} → ${t.due_date ? fmtDate(t.due_date) : '?'} (${esc(t.status)})"></div>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>
+    `).join('')}
+    ${undated.length ? `<div style="font-size:12px;color:#8b949e;margin-top:8px">${undated.length} task${undated.length === 1 ? '' : 's'} without dates not shown here.</div>` : ''}
+  `;
+}
+
+function openTaskModal() {
+  editTaskId = null;
+  document.getElementById('task-modal-title').textContent = 'Add Task';
+  document.getElementById('task-btn-submit').textContent  = 'Add Task';
+  document.getElementById('task-form').reset();
+  populateClientDatalist();
+  populateTaskProjectDatalist('');
+  document.getElementById('task-modal-overlay').classList.remove('hidden');
+}
+
+function openEditTaskModal(t) {
+  editTaskId = t.id;
+  document.getElementById('task-modal-title').textContent = 'Edit Task';
+  document.getElementById('task-btn-submit').textContent  = 'Save Changes';
+  document.getElementById('task-form').reset();
+  populateClientDatalist();
+  populateTaskProjectDatalist(t.client);
+  document.getElementById('t-client').value     = t.client;
+  document.getElementById('t-project').value    = t.project;
+  document.getElementById('t-task').value       = t.task;
+  document.getElementById('t-status').value     = t.status;
+  document.getElementById('t-start-date').value = t.start_date || '';
+  document.getElementById('t-due-date').value   = t.due_date || '';
+  document.getElementById('t-notes').value      = t.notes || '';
+  document.getElementById('task-modal-overlay').classList.remove('hidden');
+}
+
+function closeTaskModal() {
+  editTaskId = null;
+  document.getElementById('task-modal-overlay').classList.add('hidden');
+}
+function openDeleteTask(id) {
+  deleteTaskId = id;
+  document.getElementById('delete-task-overlay').classList.remove('hidden');
+}
+function closeDeleteTask() {
+  deleteTaskId = null;
+  document.getElementById('delete-task-overlay').classList.add('hidden');
+}
+
+function populateTaskProjectDatalist(client) {
+  document.getElementById('task-project-list').innerHTML =
+    projectsFor(client).map(p => `<option value="${esc(p)}">`).join('');
+}
+
 function switchView(view) {
   document.getElementById('tab-entries').classList.toggle('active', view === 'entries');
+  document.getElementById('tab-tasks').classList.toggle('active', view === 'tasks');
   document.getElementById('tab-settings').classList.toggle('active', view === 'settings');
   document.getElementById('view-entries').classList.toggle('hidden', view !== 'entries');
+  document.getElementById('view-tasks').classList.toggle('hidden', view !== 'tasks');
   document.getElementById('view-settings').classList.toggle('hidden', view !== 'settings');
   if (view === 'settings') renderClientSettings();
+  if (view === 'tasks') { renderTasksTable(); renderTimeline(); }
 }
 
 // ── Client / Project free-text + autocomplete ────────────────────────────────
@@ -382,6 +605,7 @@ function closeDelete() {
 // ── Bind events ───────────────────────────────────────────────────────────────
 function bindAll() {
   document.getElementById('tab-entries').addEventListener('click', () => switchView('entries'));
+  document.getElementById('tab-tasks').addEventListener('click', () => switchView('tasks'));
   document.getElementById('tab-settings').addEventListener('click', () => switchView('settings'));
 
   document.getElementById('btn-add-client-setting').addEventListener('click', async () => {
@@ -451,14 +675,79 @@ function bindAll() {
 
   document.getElementById('filter-clear').addEventListener('click', () => {
     clientFilter = null;
-    document.getElementById('filter-banner').classList.add('hidden');
+    applyClientFilterBanners();
     renderSummary();
     renderTable();
+    renderTasksTable();
+    renderTimeline();
+  });
+  document.getElementById('filter-clear-tasks').addEventListener('click', () => {
+    clientFilter = null;
+    applyClientFilterBanners();
+    renderSummary();
+    renderTable();
+    renderTasksTable();
+    renderTimeline();
   });
 
   document.getElementById('search-input').addEventListener('input', e => {
     search = e.target.value;
     renderTable();
+  });
+
+  // ── Tasks & Timeline ───────────────────────────────────────────────────────
+  document.getElementById('btn-add-task').addEventListener('click', openTaskModal);
+  document.getElementById('task-modal-close').addEventListener('click', closeTaskModal);
+  document.getElementById('task-btn-cancel').addEventListener('click', closeTaskModal);
+  document.getElementById('task-modal-overlay').addEventListener('click', e => {
+    if (e.target.id === 'task-modal-overlay') closeTaskModal();
+  });
+
+  document.getElementById('t-client').addEventListener('input', e => {
+    populateTaskProjectDatalist(e.target.value.trim());
+  });
+
+  document.getElementById('task-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn    = document.getElementById('task-btn-submit');
+    const isEdit = !!editTaskId;
+    const client  = document.getElementById('t-client').value.trim();
+    const project = document.getElementById('t-project').value.trim();
+    const task    = document.getElementById('t-task').value.trim();
+    if (!client || !project || !task) { alert('Enter a client, project, and task first.'); return; }
+
+    btn.disabled = true; btn.textContent = 'Saving…';
+    const payload = {
+      client,
+      project,
+      task,
+      status:     document.getElementById('t-status').value,
+      start_date: document.getElementById('t-start-date').value || null,
+      due_date:   document.getElementById('t-due-date').value || null,
+      notes:      document.getElementById('t-notes').value.trim() || null,
+    };
+    const ok = isEdit ? await updateTask(editTaskId, payload) : await insertTask(payload);
+    btn.disabled = false; btn.textContent = isEdit ? 'Save Changes' : 'Add Task';
+    if (!ok) { alert('Error saving — please try again.'); return; }
+    closeTaskModal();
+    await load();
+  });
+
+  document.getElementById('delete-task-cancel').addEventListener('click', closeDeleteTask);
+  document.getElementById('delete-task-overlay').addEventListener('click', e => {
+    if (e.target.id === 'delete-task-overlay') closeDeleteTask();
+  });
+  document.getElementById('delete-task-confirm').addEventListener('click', async () => {
+    if (!deleteTaskId) return;
+    await removeTask(deleteTaskId);
+    closeDeleteTask();
+    await load();
+  });
+
+  document.getElementById('task-search-input').addEventListener('input', e => {
+    taskSearch = e.target.value;
+    renderTasksTable();
+    renderTimeline();
   });
 
   document.querySelectorAll('th.sh').forEach(th => {

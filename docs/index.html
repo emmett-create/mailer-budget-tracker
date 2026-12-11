@@ -23,6 +23,7 @@
 
     <div class="view-toggle">
       <button class="vt-btn active" id="tab-entries">Entries</button>
+      <button class="vt-btn" id="tab-tasks">Tasks &amp; Timeline</button>
       <button class="vt-btn" id="tab-settings">Client Pass-Through %</button>
     </div>
 
@@ -74,6 +75,47 @@
             <tr><td colspan="8" class="empty-cell">Loading…</td></tr>
           </tbody>
         </table>
+      </div>
+
+    </div>
+
+    <!-- Tasks & Timeline -->
+    <div id="view-tasks" class="hidden">
+
+      <!-- Active filter banner (shares clientFilter with Entries tab) -->
+      <div class="filter-banner hidden" id="filter-banner-tasks">
+        Showing: <strong id="filter-banner-tasks-label"></strong>
+        <button class="filter-clear" id="filter-clear-tasks">✕ Clear filter</button>
+      </div>
+
+      <div class="toolbar">
+        <button class="btn-add" id="btn-add-task">+ Add Task</button>
+        <input type="search" id="task-search-input" class="search-box" placeholder="Search client, project, task…">
+      </div>
+
+      <div class="table-wrap">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th>Client</th>
+              <th>Project</th>
+              <th>Task</th>
+              <th>Status</th>
+              <th>Start</th>
+              <th>Due</th>
+              <th>Notes</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="tasks-tbody">
+            <tr><td colspan="8" class="empty-cell">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="budget-card" style="margin-top:20px">
+        <div style="font-weight:700;margin-bottom:12px">Timeline</div>
+        <div id="timeline-wrap"></div>
       </div>
 
     </div>
@@ -155,6 +197,67 @@
       <div class="modal-footer">
         <button class="btn-sec" id="delete-cancel">Cancel</button>
         <button class="btn-danger" id="delete-confirm">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add/Edit Task Modal -->
+  <div class="overlay hidden" id="task-modal-overlay">
+    <div class="modal">
+      <div class="modal-hdr">
+        <h3 id="task-modal-title">Add Task</h3>
+        <button class="modal-x" id="task-modal-close">✕</button>
+      </div>
+      <form id="task-form">
+        <div class="fld">
+          <label>Client</label>
+          <input type="text" id="t-client" list="client-list" required placeholder="e.g. MadeGood">
+        </div>
+        <div class="fld">
+          <label>Project</label>
+          <input type="text" id="t-project" list="task-project-list" required placeholder="e.g. Evergreen">
+          <datalist id="task-project-list"></datalist>
+        </div>
+        <div class="fld">
+          <label>Task</label>
+          <input type="text" id="t-task" required placeholder="e.g. Finalize mailer copy">
+        </div>
+        <div class="fld">
+          <label>Status</label>
+          <select id="t-status">
+            <option>To Do</option>
+            <option>In Progress</option>
+            <option>Done</option>
+          </select>
+        </div>
+        <div class="fld">
+          <label>Start Date <span style="font-weight:400;text-transform:none;font-size:10px">(optional)</span></label>
+          <input type="date" id="t-start-date">
+        </div>
+        <div class="fld">
+          <label>Due Date <span style="font-weight:400;text-transform:none;font-size:10px">(optional)</span></label>
+          <input type="date" id="t-due-date">
+        </div>
+        <div class="fld">
+          <label>Notes <span style="font-weight:400;text-transform:none;font-size:10px">(optional)</span></label>
+          <input type="text" id="t-notes" placeholder="e.g. waiting on proof from printer">
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-sec" id="task-btn-cancel">Cancel</button>
+          <button type="submit" class="btn-pri" id="task-btn-submit">Add Task</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Delete task confirm -->
+  <div class="overlay hidden" id="delete-task-overlay">
+    <div class="modal modal-sm">
+      <div class="modal-hdr"><h3>Delete this task?</h3></div>
+      <p style="color:#8b949e;font-size:13px;margin-bottom:20px">This cannot be undone.</p>
+      <div class="modal-footer">
+        <button class="btn-sec" id="delete-task-cancel">Cancel</button>
+        <button class="btn-danger" id="delete-task-confirm">Delete</button>
       </div>
     </div>
   </div>

@@ -60,3 +60,30 @@ CREATE POLICY "Public read"   ON mailer_client_settings FOR SELECT USING (true);
 CREATE POLICY "Public insert" ON mailer_client_settings FOR INSERT WITH CHECK (true);
 CREATE POLICY "Public update" ON mailer_client_settings FOR UPDATE USING (true);
 CREATE POLICY "Public delete" ON mailer_client_settings FOR DELETE USING (true);
+
+-- Added 2026-12-10 — Loulou Viemeister (call): "I need a tracking system for
+-- all the mailer projects... task management, project management, budget...
+-- I need some sort of visualization of like timeline." She said a stages
+-- board OR a plain to-do list both work ("if it's just like looks like
+-- Asana, like a to-do list is fine"), so this is the simple to-do version,
+-- not a full kanban board — one task row per mailer deliverable, by
+-- client/project, with a status and optional start/due dates that drive a
+-- simple timeline view in the app.
+CREATE TABLE mailer_tasks (
+  id          uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+  client      text NOT NULL,   -- same free-text client as mailer_budget_entries
+  project     text NOT NULL,   -- same free-text project as mailer_budget_entries
+  task        text NOT NULL,
+  status      text NOT NULL DEFAULT 'To Do',  -- 'To Do' | 'In Progress' | 'Done'
+  start_date  date,
+  due_date    date,
+  notes       text,
+  created_at  timestamptz DEFAULT now()
+);
+
+ALTER TABLE mailer_tasks ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Public read"   ON mailer_tasks FOR SELECT USING (true);
+CREATE POLICY "Public insert" ON mailer_tasks FOR INSERT WITH CHECK (true);
+CREATE POLICY "Public update" ON mailer_tasks FOR UPDATE USING (true);
+CREATE POLICY "Public delete" ON mailer_tasks FOR DELETE USING (true);
