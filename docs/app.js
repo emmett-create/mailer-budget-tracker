@@ -788,9 +788,15 @@ function bindAll() {
   document.querySelectorAll('#status-filter-tabs .ttab').forEach(btn =>
     btn.addEventListener('click', () => {
       const status = btn.dataset.status;
-      if (statusFilters.has(status)) statusFilters.delete(status);
-      else statusFilters.add(status);
-      btn.classList.toggle('active', statusFilters.has(status));
+      const allStatuses = ['To Do', 'In Progress', 'Done'];
+      // Clicking a status filters the list down to just that status.
+      // Clicking the already-isolated status again goes back to showing all.
+      statusFilters = (statusFilters.size === 1 && statusFilters.has(status))
+        ? new Set(allStatuses)
+        : new Set([status]);
+      document.querySelectorAll('#status-filter-tabs .ttab').forEach(b =>
+        b.classList.toggle('active', statusFilters.has(b.dataset.status))
+      );
       renderTasksTable();
       renderTimeline();
     })
