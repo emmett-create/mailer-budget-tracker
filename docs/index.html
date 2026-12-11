@@ -93,10 +93,17 @@
         <input type="search" id="task-search-input" class="search-box" placeholder="Search client, project, task…">
       </div>
 
+      <div class="type-tabs" id="status-filter-tabs" style="margin-bottom:14px">
+        <button class="ttab active" data-status="To Do">To Do</button>
+        <button class="ttab active" data-status="In Progress">In Progress</button>
+        <button class="ttab active" data-status="Done">Done</button>
+      </div>
+
       <div class="table-wrap">
         <table class="tbl">
           <thead>
             <tr>
+              <th></th>
               <th>Client</th>
               <th>Project</th>
               <th>Task</th>
@@ -108,7 +115,7 @@
             </tr>
           </thead>
           <tbody id="tasks-tbody">
-            <tr><td colspan="8" class="empty-cell">Loading…</td></tr>
+            <tr><td colspan="9" class="empty-cell">Loading…</td></tr>
           </tbody>
         </table>
       </div>
@@ -227,8 +234,8 @@
           <select id="t-status">
             <option>To Do</option>
             <option>In Progress</option>
-            <option>Done</option>
           </select>
+          <span style="display:block;font-size:11px;color:#8b949e;margin-top:5px;font-weight:400">Mark a task "Done" with the checkbox in the table, not here.</span>
         </div>
         <div class="fld">
           <label>Start Date <span style="font-weight:400;text-transform:none;font-size:10px">(optional)</span></label>

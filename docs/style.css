@@ -519,3 +519,34 @@ input::placeholder, textarea::placeholder { color: #555; }
 }
 .project-name { color: #c9d1d9; }
 .project-amt  { color: #58a6ff; font-weight: 600; }
+
+/* ── Timeline (Tasks & Timeline tab) ── */
+.tl-track {
+  flex: 1; position: relative;
+  height: 16px; background: #21262d; border-radius: 4px;
+}
+.tl-bar {
+  position: absolute; top: 0; height: 100%;
+  border-radius: 4px; cursor: default;
+}
+/* Custom tooltip instead of the native title="" one — that one has an
+   inconsistent, often multi-second delay depending on OS/browser and can
+   fail to show at all if the cursor drifts even slightly. This appears
+   instantly on hover and is guaranteed visible. */
+.tl-tip {
+  position: absolute; bottom: calc(100% + 6px); left: 50%;
+  transform: translateX(-50%);
+  background: #30363d; color: #f0f0f0;
+  font-size: 11px; font-weight: 500; white-space: nowrap;
+  padding: 5px 9px; border-radius: 5px;
+  pointer-events: none; opacity: 0;
+  transition: opacity 0.1s ease;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+  z-index: 5;
+}
+.tl-bar:hover .tl-tip { opacity: 1; }
+
+.task-done-checkbox {
+  width: 16px; height: 16px;
+  accent-color: #3fb950; cursor: pointer;
+}

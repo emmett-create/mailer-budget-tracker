@@ -44,7 +44,11 @@ let taskRows    = [];
 let taskSearch  = '';
 let deleteTaskId = null;
 let editTaskId   = null;
+let editTaskStatusLocked = false; // true while editing a task that's already Done, via the modal
 const STATUS_COLOR = { 'To Do': '#8b949e', 'In Progress': '#58a6ff', 'Done': '#3fb950' };
+// All three on by default (nothing filtered out); unchecking a status pill
+// hides tasks in that status from both the table and the timeline.
+let statusFilters = new Set(['To Do', 'In Progress', 'Done']);
 
 // ── Boot ─────────────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
@@ -340,6 +344,7 @@ function renderClientSettings() {
 function filteredTasks() {
   let data = [...taskRows];
   if (clientFilter) data = data.filter(t => t.client === clientFilter);
+  data = data.filter(t => statusFilters.has(t.status));
   if (taskSearch) {
     const q = taskSearch.toLowerCase();
     data = data.filter(t =>
@@ -357,25 +362,48 @@ function renderTasksTable() {
   if (!tbody) return;
 
   if (!data.length) {
-    tbody.innerHTML = `<tr><td colspan="8" class="empty-cell">No tasks match your filters.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="9" class="empty-cell">No tasks match your filters.</td></tr>`;
     return;
   }
 
-  tbody.innerHTML = data.map(t => `<tr>
+  // "Done" is set via the checkbox, not the dropdown — the dropdown only
+  // covers the two in-progress states. Checking the box sets status to
+  // 'Done'; unchecking resets it to 'To Do' (it doesn't try to remember
+  // whatever in-progress state it was in before — same as a plain to-do
+  // checkbox).
+  tbody.innerHTML = data.map(t => {
+    const isDone = t.status === 'Done';
+    return `<tr>
+    <td style="width:1%"><input type="checkbox" class="task-done-checkbox" data-id="${t.id}"${isDone ? ' checked' : ''}></td>
     <td>${esc(t.client)}</td>
     <td>${esc(t.project)}</td>
     <td>${esc(t.task)}</td>
     <td style="white-space:nowrap">
-      <select class="task-status-inline" data-id="${t.id}" style="background:#21262d;color:${STATUS_COLOR[t.status] || '#f0f0f0'};border:1px solid #30363d;border-radius:4px;padding:4px 6px;font-size:12px;font-weight:600">
-        ${['To Do', 'In Progress', 'Done'].map(s => `<option${s === t.status ? ' selected' : ''}>${s}</option>`).join('')}
+      <select class="task-status-inline" data-id="${t.id}"${isDone ? ' disabled' : ''} style="background:#21262d;color:${STATUS_COLOR[isDone ? 'To Do' : t.status] || '#f0f0f0'};border:1px solid #30363d;border-radius:4px;padding:4px 6px;font-size:12px;font-weight:600;opacity:${isDone ? 0.5 : 1}">
+        ${['To Do', 'In Progress'].map(s => `<option${!isDone && s === t.status ? ' selected' : ''}>${s}</option>`).join('')}
       </select>
     </td>
     <td style="white-space:nowrap;color:#8b949e">${t.start_date ? fmtDate(t.start_date) : '—'}</td>
     <td style="white-space:nowrap;color:#8b949e">${t.due_date ? fmtDate(t.due_date) : '—'}</td>
     <td class="note-text">${esc(t.notes || '')}</td>
     <td style="white-space:nowrap"><button class="btn-edit" data-id="${t.id}" title="Edit">✏</button> <button class="btn-del" data-id="${t.id}">✕</button></td>
-  </tr>`).join('');
+  </tr>`;
+  }).join('');
 
+  tbody.querySelectorAll('.task-done-checkbox').forEach(cb =>
+    cb.addEventListener('change', async () => {
+      const id = cb.dataset.id;
+      const newStatus = cb.checked ? 'Done' : 'To Do';
+      cb.disabled = true;
+      const ok = await updateTask(id, { status: newStatus });
+      cb.disabled = false;
+      if (!ok) { alert('Error saving — please try again.'); cb.checked = !cb.checked; return; }
+      const t = taskRows.find(r => String(r.id) === id);
+      if (t) t.status = newStatus;
+      renderTasksTable();
+      renderTimeline();
+    })
+  );
   tbody.querySelectorAll('.task-status-inline').forEach(sel =>
     sel.addEventListener('change', async () => {
       const id = sel.dataset.id;
@@ -443,11 +471,14 @@ function renderTimeline() {
           const left  = ((s - min) / span) * 100;
           const width = Math.max(((e - s) / span) * 100, 1.2);
           const color = STATUS_COLOR[t.status] || '#8b949e';
+          const tip   = `${t.task}: ${t.start_date ? fmtDate(t.start_date) : '?'} → ${t.due_date ? fmtDate(t.due_date) : '?'} (${t.status})`;
           return `
           <div style="display:flex;align-items:center;gap:10px;margin-bottom:5px">
             <div style="width:160px;font-size:12px;color:#f0f0f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(t.task)}">${esc(t.task)}</div>
-            <div style="flex:1;position:relative;height:16px;background:#21262d;border-radius:4px">
-              <div style="position:absolute;left:${left}%;width:${width}%;height:100%;background:${color};border-radius:4px" title="${esc(t.task)}: ${t.start_date ? fmtDate(t.start_date) : '?'} → ${t.due_date ? fmtDate(t.due_date) : '?'} (${esc(t.status)})"></div>
+            <div class="tl-track">
+              <div class="tl-bar" style="left:calc(${left}% + 2px);width:calc(${width}% - 4px);background:${color}">
+                <div class="tl-tip">${esc(tip)}</div>
+              </div>
             </div>
           </div>`;
         }).join('')}
@@ -459,9 +490,11 @@ function renderTimeline() {
 
 function openTaskModal() {
   editTaskId = null;
+  editTaskStatusLocked = false;
   document.getElementById('task-modal-title').textContent = 'Add Task';
   document.getElementById('task-btn-submit').textContent  = 'Add Task';
   document.getElementById('task-form').reset();
+  document.getElementById('t-status').disabled = false;
   populateClientDatalist();
   populateTaskProjectDatalist('');
   document.getElementById('task-modal-overlay').classList.remove('hidden');
@@ -469,6 +502,7 @@ function openTaskModal() {
 
 function openEditTaskModal(t) {
   editTaskId = t.id;
+  editTaskStatusLocked = t.status === 'Done';
   document.getElementById('task-modal-title').textContent = 'Edit Task';
   document.getElementById('task-btn-submit').textContent  = 'Save Changes';
   document.getElementById('task-form').reset();
@@ -477,7 +511,8 @@ function openEditTaskModal(t) {
   document.getElementById('t-client').value     = t.client;
   document.getElementById('t-project').value    = t.project;
   document.getElementById('t-task').value       = t.task;
-  document.getElementById('t-status').value     = t.status;
+  document.getElementById('t-status').value     = editTaskStatusLocked ? 'To Do' : t.status;
+  document.getElementById('t-status').disabled   = editTaskStatusLocked;
   document.getElementById('t-start-date').value = t.start_date || '';
   document.getElementById('t-due-date').value   = t.due_date || '';
   document.getElementById('t-notes').value      = t.notes || '';
@@ -721,7 +756,7 @@ function bindAll() {
       client,
       project,
       task,
-      status:     document.getElementById('t-status').value,
+      status:     editTaskStatusLocked ? 'Done' : document.getElementById('t-status').value,
       start_date: document.getElementById('t-start-date').value || null,
       due_date:   document.getElementById('t-due-date').value || null,
       notes:      document.getElementById('t-notes').value.trim() || null,
@@ -749,6 +784,17 @@ function bindAll() {
     renderTasksTable();
     renderTimeline();
   });
+
+  document.querySelectorAll('#status-filter-tabs .ttab').forEach(btn =>
+    btn.addEventListener('click', () => {
+      const status = btn.dataset.status;
+      if (statusFilters.has(status)) statusFilters.delete(status);
+      else statusFilters.add(status);
+      btn.classList.toggle('active', statusFilters.has(status));
+      renderTasksTable();
+      renderTimeline();
+    })
+  );
 
   document.querySelectorAll('th.sh').forEach(th => {
     th.addEventListener('click', () => {
