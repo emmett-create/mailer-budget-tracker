@@ -180,6 +180,8 @@ body {
 .tbl tr:last-child td { border-bottom: none; }
 .tbl tr:hover td { background: #1c2128; }
 .tbl tr.dim td { opacity: 0.75; }
+.tbl tr.row-invoiced td { background: #0d2d1a; }
+.tbl tr.row-invoiced:hover td { background: #123a22; }
 .empty-cell {
   color: #8b949e; text-align: center;
   padding: 48px !important;

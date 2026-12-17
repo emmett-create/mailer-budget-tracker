@@ -263,7 +263,7 @@ function renderTable() {
     const explicit  = e.pass_through_pct != null ? Number(e.pass_through_pct) : null;
     const pct       = effectivePct(e);
     const isDefault = explicit == null && pct != null;
-    return `<tr>
+    return `<tr${e.invoiced ? ' class="row-invoiced"' : ''}>
     <td style="white-space:nowrap;color:#8b949e">${fmtDate(e.date)}</td>
     <td>${esc(e.client)}</td>
     <td>${esc(e.project)}</td>
@@ -295,6 +295,7 @@ function renderTable() {
       if (!ok) { alert('Error saving — please try again.'); cb.checked = !cb.checked; return; }
       const entry = rows.find(r => String(r.id) === id);
       if (entry) entry.invoiced = cb.checked;
+      renderTable();
     })
   );
   tbody.querySelectorAll('.invoice-number-input').forEach(inp =>
