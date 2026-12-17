@@ -53,8 +53,24 @@
         <button class="filter-clear" id="filter-clear">✕ Clear filter</button>
       </div>
 
-      <div class="toolbar">
+      <div class="toolbar" style="flex-wrap:wrap;row-gap:10px">
         <input type="search" id="search-input" class="search-box" placeholder="Search client, project, description…">
+        <div style="display:flex;align-items:center;gap:7px">
+          <span style="font-size:11px;color:#8b949e;text-transform:uppercase;letter-spacing:.4px;font-weight:600">Invoiced</span>
+          <div class="type-tabs" id="invoiced-filter-tabs">
+            <button class="ttab active" data-val="all">All</button>
+            <button class="ttab" data-val="yes">Yes</button>
+            <button class="ttab" data-val="no">No</button>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:7px">
+          <span style="font-size:11px;color:#8b949e;text-transform:uppercase;letter-spacing:.4px;font-weight:600">Billable</span>
+          <div class="type-tabs" id="billable-filter-tabs">
+            <button class="ttab active" data-val="all">All</button>
+            <button class="ttab" data-val="yes">Yes</button>
+            <button class="ttab" data-val="no">No</button>
+          </div>
+        </div>
       </div>
 
       <div class="table-wrap">

@@ -33,6 +33,8 @@ const SB  = { 'apikey': SUPABASE_KEY, 'Authorization': `Bearer ${SUPABASE_KEY}`,
 let rows         = [];
 let clientSettings = {}; // client -> fixed default pass_through_pct (or null)
 let clientFilter = null; // shared between Entries and Tasks tabs
+let invoicedFilter = 'all'; // 'all' | 'yes' | 'no'
+let billableFilter = 'all'; // 'all' | 'yes' | 'no'
 let search       = '';
 let sortCol      = 'date';
 let sortDir      = 'desc';
@@ -220,6 +222,10 @@ function applyClientFilterBanners() {
 function filtered() {
   let data = [...rows];
   if (clientFilter) data = data.filter(r => r.client === clientFilter);
+  if (invoicedFilter === 'yes') data = data.filter(r => !!r.invoiced);
+  if (invoicedFilter === 'no')  data = data.filter(r => !r.invoiced);
+  if (billableFilter === 'yes') data = data.filter(r => r.billable_to_client !== false);
+  if (billableFilter === 'no')  data = data.filter(r => r.billable_to_client === false);
   if (search) {
     const q = search.toLowerCase();
     data = data.filter(r =>
@@ -804,6 +810,23 @@ function bindAll() {
     search = e.target.value;
     renderTable();
   });
+
+  document.querySelectorAll('#invoiced-filter-tabs .ttab').forEach(btn =>
+    btn.addEventListener('click', () => {
+      invoicedFilter = btn.dataset.val;
+      document.querySelectorAll('#invoiced-filter-tabs .ttab').forEach(b =>
+        b.classList.toggle('active', b.dataset.val === invoicedFilter));
+      renderTable();
+    })
+  );
+  document.querySelectorAll('#billable-filter-tabs .ttab').forEach(btn =>
+    btn.addEventListener('click', () => {
+      billableFilter = btn.dataset.val;
+      document.querySelectorAll('#billable-filter-tabs .ttab').forEach(b =>
+        b.classList.toggle('active', b.dataset.val === billableFilter));
+      renderTable();
+    })
+  );
 
   // ── Tasks & Timeline ───────────────────────────────────────────────────────
   document.getElementById('btn-add-task').addEventListener('click', openTaskModal);
