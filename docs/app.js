@@ -255,7 +255,7 @@ function renderTable() {
   const tbody = document.getElementById('entries-tbody');
 
   if (!data.length) {
-    tbody.innerHTML = `<tr><td colspan="10" class="empty-cell">No entries match your filters.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="11" class="empty-cell">No entries match your filters.</td></tr>`;
     return;
   }
 
@@ -263,13 +263,16 @@ function renderTable() {
     const explicit  = e.pass_through_pct != null ? Number(e.pass_through_pct) : null;
     const pct       = effectivePct(e);
     const isDefault = explicit == null && pct != null;
-    return `<tr${e.invoiced ? ' class="row-invoiced"' : ''}>
+    const billable  = e.billable_to_client !== false;
+    const rowClasses = [e.invoiced ? 'row-invoiced' : '', billable ? '' : 'dim'].filter(Boolean).join(' ');
+    return `<tr${rowClasses ? ` class="${rowClasses}"` : ''}>
     <td style="white-space:nowrap;color:#8b949e">${fmtDate(e.date)}</td>
     <td>${esc(e.client)}</td>
     <td>${esc(e.project)}</td>
     <td class="amount-actual" style="white-space:nowrap">${fmt(+e.amount)}</td>
+    <td style="width:1%;text-align:center"><input type="checkbox" class="billable-checkbox" data-id="${e.id}"${billable ? ' checked' : ''} title="Billable to client"></td>
     <td style="white-space:nowrap"><input type="number" class="pct-inline-input${isDefault ? ' pct-is-default' : ''}" data-id="${e.id}" value="${pct != null ? pct : ''}" min="0" step="0.1" placeholder="0" title="${isDefault ? `Using ${esc(e.client)}'s default (${pct}%) — edit to override just this entry` : ''}">%</td>
-    <td class="amount-actual" style="white-space:nowrap;color:#58a6ff">${fmt(billedAmount(e))}</td>
+    <td class="amount-actual" style="white-space:nowrap;color:#58a6ff">${billable ? fmt(billedAmount(e)) : '—'}</td>
     <td style="width:1%;text-align:center"><input type="checkbox" class="invoiced-checkbox" data-id="${e.id}"${e.invoiced ? ' checked' : ''}></td>
     <td style="white-space:nowrap"><input type="text" class="invoice-number-input" data-id="${e.id}" value="${esc(e.invoice_number || '')}" placeholder="e.g. INV-1042"></td>
     <td class="note-text">${esc(e.description || '')}</td>
@@ -284,6 +287,19 @@ function renderTable() {
     b.addEventListener('click', () => {
       const entry = rows.find(r => String(r.id) === b.dataset.id);
       if (entry) openEditModal(entry);
+    })
+  );
+  tbody.querySelectorAll('.billable-checkbox').forEach(cb =>
+    cb.addEventListener('change', async () => {
+      const id = cb.dataset.id;
+      cb.disabled = true;
+      const ok = await update(id, { billable_to_client: cb.checked });
+      cb.disabled = false;
+      if (!ok) { alert('Error saving — please try again.'); cb.checked = !cb.checked; return; }
+      const entry = rows.find(r => String(r.id) === id);
+      if (entry) entry.billable_to_client = cb.checked;
+      renderTable();
+      renderSummary();
     })
   );
   tbody.querySelectorAll('.invoiced-checkbox').forEach(cb =>
@@ -644,6 +660,7 @@ function effectivePct(e) {
 }
 
 function billedAmount(e) {
+  if (e.billable_to_client === false) return 0;
   return Number(e.amount) * (1 + (effectivePct(e) || 0) / 100);
 }
 
@@ -656,6 +673,7 @@ function openModal() {
   populateClientDatalist();
   populateProjectDatalist('');
   document.getElementById('f-date').value = todayStr();
+  document.getElementById('f-billable').checked = true;
   document.getElementById('modal-overlay').classList.remove('hidden');
 }
 
@@ -670,6 +688,7 @@ function openEditModal(entry) {
   document.getElementById('f-project').value      = entry.project;
   document.getElementById('f-date').value         = entry.date;
   document.getElementById('f-amount').value       = entry.amount;
+  document.getElementById('f-billable').checked   = entry.billable_to_client !== false;
   document.getElementById('f-pass-through').value = entry.pass_through_pct != null ? entry.pass_through_pct : '';
   document.getElementById('f-description').value  = entry.description || '';
   document.getElementById('f-invoiced').checked   = !!entry.invoiced;
@@ -740,6 +759,7 @@ function bindAll() {
       client,
       project,
       amount:      parseFloat(document.getElementById('f-amount').value),
+      billable_to_client: document.getElementById('f-billable').checked,
       pass_through_pct: passThroughRaw === '' ? null : parseFloat(passThroughRaw),
       description: document.getElementById('f-description').value.trim() || null,
       invoiced: document.getElementById('f-invoiced').checked,

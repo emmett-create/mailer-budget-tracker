@@ -93,3 +93,13 @@ CREATE POLICY "Public delete" ON mailer_tasks FOR DELETE USING (true);
 -- THIS IN THE SUPABASE SQL EDITOR too (the anon key can't run schema changes):
 ALTER TABLE mailer_budget_entries ADD COLUMN IF NOT EXISTS invoiced boolean NOT NULL DEFAULT false;
 ALTER TABLE mailer_budget_entries ADD COLUMN IF NOT EXISTS invoice_number text;
+
+-- Added 2026-12-17 — Loulou Viemeister (Slack): "can you also add like a
+-- check mark or something that is billable to client" — distinct from
+-- "Invoiced" (whether an invoice has gone out yet): this marks whether an
+-- entry should be billed to the client at all, vs. an agency-absorbed cost
+-- that never gets passed through. Defaults true so every existing entry
+-- (and every new one, unless unchecked) keeps counting toward "Billed to
+-- Client" exactly as it did before this column existed. RUN THIS IN THE
+-- SUPABASE SQL EDITOR too:
+ALTER TABLE mailer_budget_entries ADD COLUMN IF NOT EXISTS billable_to_client boolean NOT NULL DEFAULT true;

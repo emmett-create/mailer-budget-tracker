@@ -65,6 +65,7 @@
               <th class="sh" data-col="client">Client</th>
               <th class="sh" data-col="project">Project</th>
               <th class="sh" data-col="amount">Amount</th>
+              <th>Billable</th>
               <th>Pass-Through %</th>
               <th>Billed to Client</th>
               <th>Invoiced</th>
@@ -74,7 +75,7 @@
             </tr>
           </thead>
           <tbody id="entries-tbody">
-            <tr><td colspan="10" class="empty-cell">Loading…</td></tr>
+            <tr><td colspan="11" class="empty-cell">Loading…</td></tr>
           </tbody>
         </table>
       </div>
@@ -181,6 +182,10 @@
         <div class="fld">
           <label>Amount ($)</label>
           <input type="number" id="f-amount" min="0" step="0.01" required placeholder="0.00">
+        </div>
+        <div class="fld">
+          <label><input type="checkbox" id="f-billable" checked style="width:auto;margin-right:6px;vertical-align:middle"> Billable to client</label>
+          <span style="display:block;font-size:11px;color:#8b949e;margin-top:5px;font-weight:400">Uncheck for an agency-absorbed cost that shouldn't count toward "Billed to Client".</span>
         </div>
         <div class="fld">
           <label>Pass-Through % <span style="font-weight:400;text-transform:none;font-size:10px">(optional — % charged to client on top of cost)</span></label>
