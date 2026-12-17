@@ -255,7 +255,7 @@ function renderTable() {
   const tbody = document.getElementById('entries-tbody');
 
   if (!data.length) {
-    tbody.innerHTML = `<tr><td colspan="8" class="empty-cell">No entries match your filters.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="10" class="empty-cell">No entries match your filters.</td></tr>`;
     return;
   }
 
@@ -270,6 +270,8 @@ function renderTable() {
     <td class="amount-actual" style="white-space:nowrap">${fmt(+e.amount)}</td>
     <td style="white-space:nowrap"><input type="number" class="pct-inline-input${isDefault ? ' pct-is-default' : ''}" data-id="${e.id}" value="${pct != null ? pct : ''}" min="0" step="0.1" placeholder="0" title="${isDefault ? `Using ${esc(e.client)}'s default (${pct}%) — edit to override just this entry` : ''}">%</td>
     <td class="amount-actual" style="white-space:nowrap;color:#58a6ff">${fmt(billedAmount(e))}</td>
+    <td style="width:1%;text-align:center"><input type="checkbox" class="invoiced-checkbox" data-id="${e.id}"${e.invoiced ? ' checked' : ''}></td>
+    <td style="white-space:nowrap"><input type="text" class="invoice-number-input" data-id="${e.id}" value="${esc(e.invoice_number || '')}" placeholder="e.g. INV-1042"></td>
     <td class="note-text">${esc(e.description || '')}</td>
     <td style="white-space:nowrap"><button class="btn-edit" data-id="${e.id}" title="Edit">✏</button> <button class="btn-del" data-id="${e.id}">✕</button></td>
   </tr>`;
@@ -282,6 +284,29 @@ function renderTable() {
     b.addEventListener('click', () => {
       const entry = rows.find(r => String(r.id) === b.dataset.id);
       if (entry) openEditModal(entry);
+    })
+  );
+  tbody.querySelectorAll('.invoiced-checkbox').forEach(cb =>
+    cb.addEventListener('change', async () => {
+      const id = cb.dataset.id;
+      cb.disabled = true;
+      const ok = await update(id, { invoiced: cb.checked });
+      cb.disabled = false;
+      if (!ok) { alert('Error saving — please try again.'); cb.checked = !cb.checked; return; }
+      const entry = rows.find(r => String(r.id) === id);
+      if (entry) entry.invoiced = cb.checked;
+    })
+  );
+  tbody.querySelectorAll('.invoice-number-input').forEach(inp =>
+    inp.addEventListener('change', async () => {
+      const id  = inp.dataset.id;
+      const val = inp.value.trim() || null;
+      inp.disabled = true;
+      const ok = await update(id, { invoice_number: val });
+      inp.disabled = false;
+      if (!ok) { alert('Error saving — please try again.'); return; }
+      const entry = rows.find(r => String(r.id) === id);
+      if (entry) entry.invoice_number = val;
     })
   );
   // Inline pass-through-% edit right in the table — no need to open the edit
@@ -646,6 +671,8 @@ function openEditModal(entry) {
   document.getElementById('f-amount').value       = entry.amount;
   document.getElementById('f-pass-through').value = entry.pass_through_pct != null ? entry.pass_through_pct : '';
   document.getElementById('f-description').value  = entry.description || '';
+  document.getElementById('f-invoiced').checked   = !!entry.invoiced;
+  document.getElementById('f-invoice-number').value = entry.invoice_number || '';
   document.getElementById('modal-overlay').classList.remove('hidden');
 }
 
@@ -714,6 +741,8 @@ function bindAll() {
       amount:      parseFloat(document.getElementById('f-amount').value),
       pass_through_pct: passThroughRaw === '' ? null : parseFloat(passThroughRaw),
       description: document.getElementById('f-description').value.trim() || null,
+      invoiced: document.getElementById('f-invoiced').checked,
+      invoice_number: document.getElementById('f-invoice-number').value.trim() || null,
     };
     const ok = isEdit ? await update(editId, payload) : await insert(payload);
     btn.disabled = false; btn.textContent = isEdit ? 'Save Changes' : 'Add Entry';

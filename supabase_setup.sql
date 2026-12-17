@@ -87,3 +87,9 @@ CREATE POLICY "Public read"   ON mailer_tasks FOR SELECT USING (true);
 CREATE POLICY "Public insert" ON mailer_tasks FOR INSERT WITH CHECK (true);
 CREATE POLICY "Public update" ON mailer_tasks FOR UPDATE USING (true);
 CREATE POLICY "Public delete" ON mailer_tasks FOR DELETE USING (true);
+
+-- Added 2026-12-17 — Suzanne Raouf (Slack): "can you add a check box for if
+-- its been invoiced and a field where i can add the invoice number?" RUN
+-- THIS IN THE SUPABASE SQL EDITOR too (the anon key can't run schema changes):
+ALTER TABLE mailer_budget_entries ADD COLUMN IF NOT EXISTS invoiced boolean NOT NULL DEFAULT false;
+ALTER TABLE mailer_budget_entries ADD COLUMN IF NOT EXISTS invoice_number text;

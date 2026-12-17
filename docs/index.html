@@ -67,12 +67,14 @@
               <th class="sh" data-col="amount">Amount</th>
               <th>Pass-Through %</th>
               <th>Billed to Client</th>
+              <th>Invoiced</th>
+              <th>Invoice #</th>
               <th>Description</th>
               <th></th>
             </tr>
           </thead>
           <tbody id="entries-tbody">
-            <tr><td colspan="8" class="empty-cell">Loading…</td></tr>
+            <tr><td colspan="10" class="empty-cell">Loading…</td></tr>
           </tbody>
         </table>
       </div>
@@ -187,6 +189,13 @@
         <div class="fld">
           <label>Description <span style="font-weight:400;text-transform:none;font-size:10px">(optional)</span></label>
           <input type="text" id="f-description" placeholder="e.g. Print + postage, wave 2">
+        </div>
+        <div class="fld">
+          <label><input type="checkbox" id="f-invoiced" style="width:auto;margin-right:6px;vertical-align:middle"> Invoiced</label>
+        </div>
+        <div class="fld">
+          <label>Invoice # <span style="font-weight:400;text-transform:none;font-size:10px">(optional)</span></label>
+          <input type="text" id="f-invoice-number" placeholder="e.g. INV-1042">
         </div>
         <div class="modal-footer">
           <button type="button" class="btn-sec" id="btn-cancel">Cancel</button>
