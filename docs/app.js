@@ -360,7 +360,7 @@ function renderClientSettings() {
   const tbody = document.getElementById('client-settings-tbody');
 
   if (!clients.length) {
-    tbody.innerHTML = `<tr><td colspan="2" class="empty-cell">No clients yet.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="3" class="empty-cell">No clients yet.</td></tr>`;
     return;
   }
 
@@ -369,6 +369,7 @@ function renderClientSettings() {
     return `<tr>
       <td>${esc(c)}</td>
       <td style="white-space:nowrap"><input type="number" class="pct-inline-input client-setting-input" data-client="${esc(c)}" value="${pct != null ? pct : ''}" min="0" step="0.1" placeholder="0">%</td>
+      <td style="white-space:nowrap"><button class="btn-edit-client" data-client="${esc(c)}" title="Rename this client everywhere">✏ Rename</button></td>
     </tr>`;
   }).join('');
 
@@ -386,6 +387,60 @@ function renderClientSettings() {
       renderSummary();
     })
   );
+
+  tbody.querySelectorAll('.btn-edit-client').forEach(btn =>
+    btn.addEventListener('click', () => renameClient(btn.dataset.client))
+  );
+}
+
+// Renames a client everywhere it appears — entries, tasks, and its
+// Pass-Through % setting — instead of just the one row you happened to
+// click from (Loulou, Slack 2026-12-18: "can i edit the client names").
+// Uses Supabase's own filtered PATCH (?client=eq.<old>) so every matching
+// row updates in one request per table, not a loop per entry.
+async function renameClient(oldName) {
+  const newName = prompt(`Rename "${oldName}" to:`, oldName);
+  if (!newName || !newName.trim() || newName.trim() === oldName) return;
+  const trimmed = newName.trim();
+
+  if (allClients().includes(trimmed) && trimmed.toLowerCase() !== oldName.toLowerCase()) {
+    if (!confirm(`"${trimmed}" already exists as a client — merge "${oldName}" into it?`)) return;
+  }
+
+  try {
+    const [entriesResp, tasksResp] = await Promise.all([
+      fetch(`${API}?client=eq.${encodeURIComponent(oldName)}`, {
+        method: 'PATCH', headers: { ...SB, 'Prefer': 'return=minimal' },
+        body: JSON.stringify({ client: trimmed }),
+      }),
+      fetch(`${TASKS_API}?client=eq.${encodeURIComponent(oldName)}`, {
+        method: 'PATCH', headers: { ...SB, 'Prefer': 'return=minimal' },
+        body: JSON.stringify({ client: trimmed }),
+      }),
+    ]);
+    if (!entriesResp.ok || !tasksResp.ok) { alert('Error renaming — please try again.'); return; }
+
+    // Pass-through % setting: only rename if one actually exists for the
+    // old name; merging into an existing new-name setting just keeps
+    // whichever % the new name already had rather than overwriting it.
+    if (Object.prototype.hasOwnProperty.call(clientSettings, oldName) &&
+        !Object.prototype.hasOwnProperty.call(clientSettings, trimmed)) {
+      await fetch(`${SUPABASE_URL}/rest/v1/mailer_client_settings?client=eq.${encodeURIComponent(oldName)}`, {
+        method: 'PATCH', headers: { ...SB, 'Prefer': 'return=minimal' },
+        body: JSON.stringify({ client: trimmed }),
+      });
+    } else if (Object.prototype.hasOwnProperty.call(clientSettings, oldName)) {
+      await fetch(`${SUPABASE_URL}/rest/v1/mailer_client_settings?client=eq.${encodeURIComponent(oldName)}`, {
+        method: 'DELETE', headers: SB,
+      });
+    }
+  } catch (e) {
+    alert('Error renaming — please try again. ' + (e.message || ''));
+    return;
+  }
+
+  await load();
+  renderClientSettings();
 }
 
 // ── Tasks & Timeline ──────────────────────────────────────────────────────────
