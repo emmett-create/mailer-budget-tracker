@@ -629,6 +629,12 @@ function switchView(view) {
 function allClients() {
   const set = new Set(Object.keys(CLIENT_PROJECTS));
   rows.forEach(r => { if (r.client) set.add(r.client); });
+  // A client added only on the Client Pass-Through % tab (no entries yet)
+  // was missing everywhere else — the "By Client" breakdown and the Client
+  // autocomplete both only looked at CLIENT_PROJECTS + clients with actual
+  // entries (Loulou, Slack 2026-12-18: "i added more clients to the pass
+  // through tab but they aren't transferring over to the main tab").
+  Object.keys(clientSettings).forEach(c => set.add(c));
   return [...set].sort();
 }
 
